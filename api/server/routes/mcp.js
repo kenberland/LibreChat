@@ -433,6 +433,29 @@ router.post('/oauth/cancel/:serverName', requireJwtAuth, async (req, res) => {
 });
 
 /**
+ * Submit a response to an MCP elicitation request.
+ * Completes a pending elicitation flow so the MCP server can resume tool execution.
+ */
+router.post('/elicitation/:flowId', requireJwtAuth, async (req, res) => {
+  try {
+    const { flowId } = req.params;
+    const { action, content } = req.body;
+
+    if (!action || !['accept', 'decline', 'cancel'].includes(action)) {
+      return res.status(400).json({ error: 'Invalid action' });
+    }
+
+    const flowsCache = getLogStores(CacheKeys.FLOWS);
+    const flowManager = getFlowStateManager(flowsCache);
+    const ok = await flowManager.completeFlow(flowId, 'mcp_elicit', { action, content });
+    return res.json({ ok });
+  } catch (error) {
+    logger.error('[MCP Elicitation] Failed to complete elicitation flow', error);
+    return res.status(500).json({ error: 'Failed to complete elicitation flow' });
+  }
+});
+
+/**
  * Reinitialize MCP server
  * This endpoint allows reinitializing a specific MCP server
  */

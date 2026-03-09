@@ -8,7 +8,10 @@ import {
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { WebSocketClientTransport } from '@modelcontextprotocol/sdk/client/websocket.js';
-import { ResourceListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
+import {
+  ElicitRequestSchema,
+  ResourceListChangedNotificationSchema,
+} from '@modelcontextprotocol/sdk/types.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type {
@@ -16,6 +19,7 @@ import type {
   RequestInfo as UndiciRequestInfo,
   Response as UndiciResponse,
 } from 'undici';
+import type { Agents } from 'librechat-data-provider';
 import type { MCPOAuthTokens } from './oauth/types';
 import type * as t from './types';
 import { createSSRFSafeUndiciConnect, resolveHostnameSSRF } from '~/auth';
@@ -309,7 +313,7 @@ export class MCPConnection extends EventEmitter {
         version: '1.2.3',
       },
       {
-        capabilities: {},
+        capabilities: { elicitation: {} },
       },
     );
 
@@ -1107,6 +1111,24 @@ export class MCPConnection extends EventEmitter {
 
   public setOAuthTokens(tokens: MCPOAuthTokens): void {
     this.oauthTokens = tokens;
+  }
+
+  public setElicitationHandler(
+    handler: (params: {
+      message: string;
+      requestedSchema: Agents.ElicitationSchema;
+    }) => Promise<{
+      action: 'accept' | 'decline' | 'cancel';
+      content?: Record<string, string | number | boolean>;
+    }>,
+  ): void {
+    this.client.setRequestHandler(ElicitRequestSchema, async (request) => {
+      const { message, requestedSchema } = request.params as {
+        message: string;
+        requestedSchema: Agents.ElicitationSchema;
+      };
+      return handler({ message, requestedSchema });
+    });
   }
 
   /**

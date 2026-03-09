@@ -53,6 +53,7 @@ export namespace Agents {
     | MessageContentImageUrl
     | MessageContentVideoUrl
     | MessageContentInputAudio
+    | ElicitationContent
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     | (Record<string, any> & { type?: ContentTypes | string })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -95,6 +96,35 @@ export namespace Agents {
   export type ToolCallContent = {
     type: ContentTypes.TOOL_CALL;
     tool_call?: ToolCall;
+  };
+
+  export type ElicitationPropertySchema = {
+    type: 'string' | 'number' | 'integer' | 'boolean';
+    title?: string;
+    description?: string;
+    enum?: string[];
+    default?: string | number | boolean;
+    minLength?: number;
+    maxLength?: number;
+    minimum?: number;
+    maximum?: number;
+  };
+
+  export type ElicitationSchema = {
+    type: 'object';
+    properties: Record<string, ElicitationPropertySchema>;
+    required?: string[];
+  };
+
+  export type ElicitationContent = {
+    type: ContentTypes.ELICITATION;
+    elicitation: {
+      flowId: string;
+      message: string;
+      requestedSchema: ElicitationSchema;
+      action?: 'accept' | 'decline' | 'cancel';
+      content?: Record<string, string | number | boolean>;
+    };
   };
 
   /**

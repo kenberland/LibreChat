@@ -3,6 +3,7 @@ import { logger } from '@librechat/data-schemas';
 import { CallToolResultSchema, ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { TokenMethods, IUser } from '@librechat/data-schemas';
+import type { Agents } from 'librechat-data-provider';
 import type { GraphTokenResolver } from '~/utils/graph';
 import type { FlowStateManager } from '~/flow/manager';
 import type { MCPOAuthTokens } from './oauth';
@@ -249,6 +250,7 @@ Please follow these instructions when using tools from the respective MCP server
     flowManager,
     oauthStart,
     oauthEnd,
+    elicitationStart,
     customUserVars,
     graphTokenResolver,
   }: {
@@ -264,6 +266,11 @@ Please follow these instructions when using tools from the respective MCP server
     flowManager: FlowStateManager<MCPOAuthTokens | null>;
     oauthStart?: (authURL: string) => Promise<void>;
     oauthEnd?: () => Promise<void>;
+    elicitationStart?: (params: {
+      flowId: string;
+      message: string;
+      requestedSchema: Agents.ElicitationSchema;
+    }) => Promise<void>;
     graphTokenResolver?: GraphTokenResolver;
   }): Promise<t.FormattedToolResponse> {
     /** User-specific connection */
@@ -316,6 +323,23 @@ Please follow these instructions when using tools from the respective MCP server
         connection.setRequestHeaders(currentOptions.headers || {});
       }
 
+      if (elicitationStart) {
+        connection.setElicitationHandler(async ({ message, requestedSchema }) => {
+          const flowId = `mcp_elicit:${serverName}:${toolName}:${Date.now()}`;
+          logger.debug(`${logPrefix}[${toolName}] Elicitation requested, flowId: ${flowId}`);
+          await elicitationStart({ flowId, message, requestedSchema });
+          const result = await (
+            flowManager as unknown as FlowStateManager<{
+              action: 'accept' | 'decline' | 'cancel';
+              content?: Record<string, string | number | boolean>;
+            }>
+          ).createFlow(flowId, 'mcp_elicit', {}, options?.signal);
+          logger.debug(`${logPrefix}[${toolName}] Elicitation completed: ${result.action}`);
+          return result;
+        });
+      }
+
+      const TEN_MINUTES = 10 * 60 * 1000;
       const result = await connection.client.request(
         {
           method: 'tools/call',
@@ -326,7 +350,7 @@ Please follow these instructions when using tools from the respective MCP server
         },
         CallToolResultSchema,
         {
-          timeout: connection.timeout,
+          timeout: elicitationStart ? TEN_MINUTES : connection.timeout,
           resetTimeoutOnProgress: true,
           ...options,
         },

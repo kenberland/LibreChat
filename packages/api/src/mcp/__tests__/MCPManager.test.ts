@@ -925,4 +925,108 @@ describe('MCPManager', () => {
       );
     });
   });
+
+  describe('callTool - Elicitation', () => {
+    const mockUser: Partial<IUser> = { id: 'user-elicit' };
+
+    const mockFlowManager = {
+      getState: jest.fn(),
+      setState: jest.fn(),
+      clearState: jest.fn(),
+      createFlow: jest.fn().mockResolvedValue({
+        action: 'accept',
+        content: { name: 'Alice' },
+      }),
+    };
+
+    const mockConnection = {
+      isConnected: jest.fn().mockResolvedValue(true),
+      setRequestHeaders: jest.fn(),
+      setElicitationHandler: jest.fn(),
+      timeout: 30000,
+      client: {
+        request: jest.fn().mockResolvedValue({
+          content: [{ type: 'text', text: 'Elicitation result' }],
+          isError: false,
+        }),
+      },
+    } as unknown as MCPConnection;
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      (mockRegistryInstance.getServerConfig as jest.Mock).mockResolvedValue({
+        type: 'stdio',
+        command: 'node',
+        args: ['server.js'],
+      });
+    });
+
+    it('should set elicitation handler on connection when elicitationStart is provided', async () => {
+      mockAppConnections({ get: jest.fn().mockResolvedValue(mockConnection) });
+
+      const manager = await MCPManager.createInstance(newMCPServersConfig());
+      const elicitationStart = jest.fn().mockResolvedValue(undefined);
+
+      await manager.callTool({
+        user: mockUser as IUser,
+        serverName,
+        toolName: 'test_tool',
+        provider: 'openai',
+        flowManager: mockFlowManager as unknown as Parameters<
+          typeof manager.callTool
+        >[0]['flowManager'],
+        elicitationStart,
+      });
+
+      expect(mockConnection.setElicitationHandler).toHaveBeenCalledTimes(1);
+      expect(mockConnection.setElicitationHandler).toHaveBeenCalledWith(expect.any(Function));
+    });
+
+    it('should use extended timeout when elicitationStart is provided', async () => {
+      mockAppConnections({ get: jest.fn().mockResolvedValue(mockConnection) });
+
+      const manager = await MCPManager.createInstance(newMCPServersConfig());
+      const elicitationStart = jest.fn().mockResolvedValue(undefined);
+
+      await manager.callTool({
+        user: mockUser as IUser,
+        serverName,
+        toolName: 'test_tool',
+        provider: 'openai',
+        flowManager: mockFlowManager as unknown as Parameters<
+          typeof manager.callTool
+        >[0]['flowManager'],
+        elicitationStart,
+      });
+
+      expect(mockConnection.client.request).toHaveBeenCalledWith(
+        expect.any(Object),
+        expect.any(Object),
+        expect.objectContaining({ timeout: 10 * 60 * 1000 }),
+      );
+    });
+
+    it('should use default timeout when elicitationStart is not provided', async () => {
+      mockAppConnections({ get: jest.fn().mockResolvedValue(mockConnection) });
+
+      const manager = await MCPManager.createInstance(newMCPServersConfig());
+
+      await manager.callTool({
+        user: mockUser as IUser,
+        serverName,
+        toolName: 'test_tool',
+        provider: 'openai',
+        flowManager: mockFlowManager as unknown as Parameters<
+          typeof manager.callTool
+        >[0]['flowManager'],
+      });
+
+      expect(mockConnection.setElicitationHandler).not.toHaveBeenCalled();
+      expect(mockConnection.client.request).toHaveBeenCalledWith(
+        expect.any(Object),
+        expect.any(Object),
+        expect.objectContaining({ timeout: mockConnection.timeout }),
+      );
+    });
+  });
 });

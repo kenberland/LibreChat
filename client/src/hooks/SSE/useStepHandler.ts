@@ -27,6 +27,12 @@ type TUseStepHandler = {
   lastAnnouncementTimeRef: React.MutableRefObject<number>;
 };
 
+type TElicitationEvent = {
+  id: string;
+  runId?: string;
+  elicitation: Agents.ElicitationContent['elicitation'];
+};
+
 type TStepEvent = {
   event: string;
   data:
@@ -36,6 +42,7 @@ type TStepEvent = {
     | Agents.AgentUpdate
     | Agents.RunStep
     | Agents.ToolEndEvent
+    | TElicitationEvent
     | {
         runId?: string;
         message: string;
@@ -173,6 +180,8 @@ export default function useStepHandler({
       updatedContent[index] = {
         ...currentContent,
       };
+    } else if (contentType === ContentTypes.ELICITATION && 'elicitation' in contentPart) {
+      updatedContent[index] = contentPart as Agents.ElicitationContent;
     } else if (contentType === ContentTypes.TOOL_CALL && 'tool_call' in contentPart) {
       const existingContent = updatedContent[index] as Agents.ToolCallContent | undefined;
       const existingToolCall = existingContent?.tool_call;
@@ -581,6 +590,54 @@ export default function useStepHandler({
 
           setMessages(updatedMessages);
         }
+      } else if (event === 'on_elicitation') {
+        const elicitEvent = data as TElicitationEvent;
+        const currentMessages = getMessages() || [];
+        const userMsgId = submission?.userMessage?.messageId ?? '';
+
+        let response =
+          [...messageMap.current.values()].find((m) => m.parentMessageId === userMsgId) ??
+          (currentMessages.find((m) => !m.isCreatedByUser && m.parentMessageId === userMsgId) as
+            | TMessage
+            | undefined);
+
+        if (!response) {
+          const lastMessage = currentMessages[currentMessages.length - 1] as TMessage;
+          if (lastMessage && !lastMessage.isCreatedByUser) {
+            response = lastMessage;
+          }
+        }
+
+        if (!response) {
+          console.warn('[on_elicitation] No response message found, userMsgId:', userMsgId);
+          return;
+        }
+
+        if (!messageMap.current.has(response.messageId)) {
+          messageMap.current.set(response.messageId, response);
+        }
+
+        const contentPart: Agents.ElicitationContent = {
+          type: ContentTypes.ELICITATION,
+          elicitation: elicitEvent.elicitation,
+        };
+        const latest = messageMap.current.get(response.messageId) ?? response;
+        const updatedContent = [
+          ...(latest.content ?? []).filter(
+            (p) =>
+              p?.type !== ContentTypes.ELICITATION ||
+              (p as Agents.ElicitationContent).elicitation?.flowId !==
+                elicitEvent.elicitation.flowId,
+          ),
+          contentPart,
+        ] as TMessageContentParts[];
+        const updatedResponse = { ...latest, content: updatedContent };
+        messageMap.current.set(response.messageId, updatedResponse);
+        setMessages(
+          (getMessages() || []).map((m) =>
+            m.messageId === response.messageId ? updatedResponse : m,
+          ),
+        );
       }
 
       return () => {

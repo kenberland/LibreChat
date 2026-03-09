@@ -188,6 +188,29 @@ function createOAuthCallback({ runStepEmitter, runStepDeltaEmitter }) {
 }
 
 /**
+ * @param {object} params
+ * @param {ServerResponse} params.res - The Express response object for sending events.
+ * @param {string} params.stepId - The ID of the step.
+ * @param {string | null} [params.streamId] - The stream ID for resumable mode.
+ * @returns {(params: { flowId: string; message: string; requestedSchema: object }) => Promise<void>}
+ */
+function createElicitationStart({ res, stepId, streamId = null }) {
+  return async function ({ flowId, message, requestedSchema }) {
+    const data = {
+      id: stepId,
+      runId: Constants.USE_PRELIM_RESPONSE_MESSAGE_ID,
+      elicitation: { flowId, message, requestedSchema },
+    };
+    const eventData = { event: 'on_elicitation', data };
+    if (streamId) {
+      await GenerationJobManager.emitChunk(streamId, eventData);
+    } else {
+      sendEvent(res, eventData);
+    }
+  };
+}
+
+/**
  * @param {Object} params
  * @param {ServerResponse} params.res - The Express response object for sending events.
  * @param {IUser} params.user - The user from the request object.
@@ -492,6 +515,11 @@ function createToolInstance({
         toolCall,
         streamId,
       });
+      const elicitationStart = createElicitationStart({
+        res,
+        stepId,
+        streamId,
+      });
 
       if (derivedSignal) {
         abortHandler = createAbortHandler({ userId, serverName, toolName, flowManager });
@@ -520,6 +548,7 @@ function createToolInstance({
         },
         oauthStart,
         oauthEnd,
+        elicitationStart,
         graphTokenResolver: getGraphApiToken,
       });
 

@@ -812,6 +812,7 @@ export type TStartupConfig = {
     }
   >;
   mcpPlaceholder?: string;
+  mcpSettings?: { elicitationMode?: 'inline' | 'standalone'; allowedDomains?: string[] };
   conversationImportMaxFileSize?: number;
 };
 
@@ -965,6 +966,7 @@ export const configSchema = z.object({
   mcpSettings: z
     .object({
       allowedDomains: z.array(z.string()).optional(),
+      elicitationMode: z.enum(['inline', 'standalone']).default('inline'),
     })
     .optional(),
   interface: interfaceSchema,

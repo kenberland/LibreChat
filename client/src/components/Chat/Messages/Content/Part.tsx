@@ -7,9 +7,10 @@ import {
   isImageVisionTool,
 } from 'librechat-data-provider';
 import { memo } from 'react';
-import type { TMessageContentParts, TAttachment } from 'librechat-data-provider';
+import type { Agents, TMessageContentParts, TAttachment } from 'librechat-data-provider';
 import { OpenAIImageGen, EmptyText, Reasoning, ExecuteCode, AgentUpdate, Text } from './Parts';
 import { ErrorMessage } from './MessageContent';
+import ElicitationForm from './ElicitationForm';
 import RetrievalCall from './RetrievalCall';
 import { getCachedPreview } from '~/utils';
 import AgentHandoff from './AgentHandoff';
@@ -221,6 +222,12 @@ const Part = memo(function Part({
         />
       );
     }
+  } else if (part.type === ContentTypes.ELICITATION) {
+    const elicitation = (part as Agents.ElicitationContent).elicitation;
+    if (!elicitation) {
+      return null;
+    }
+    return <ElicitationForm {...elicitation} />;
   } else if (part.type === ContentTypes.IMAGE_FILE) {
     const imageFile = part[ContentTypes.IMAGE_FILE];
     const cached = imageFile.file_id ? getCachedPreview(imageFile.file_id) : undefined;

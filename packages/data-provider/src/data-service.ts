@@ -204,6 +204,16 @@ export function cancelMCPOAuth(serverName: string): Promise<m.CancelMCPOAuthResp
   return request.post(endpoints.cancelMCPOAuth(serverName), {});
 }
 
+export const respondToElicitation = (
+  flowId: string,
+  body: {
+    action: 'accept' | 'decline' | 'cancel';
+    content?: Record<string, string | number | boolean>;
+  },
+): Promise<{ ok: boolean }> => {
+  return request.post(endpoints.mcpElicitationRespond(flowId), body);
+};
+
 /* Config */
 
 export const getStartupConfig = (): Promise<

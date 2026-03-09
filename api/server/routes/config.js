@@ -141,6 +141,12 @@ router.get('/', async function (req, res) {
       payload.ldap = ldap;
     }
 
+    if (appConfig?.mcpSettings) {
+      payload.mcpSettings = {
+        elicitationMode: appConfig.mcpSettings.elicitationMode ?? 'inline',
+      };
+    }
+
     if (typeof process.env.CUSTOM_FOOTER === 'string') {
       payload.customFooter = process.env.CUSTOM_FOOTER;
     }
